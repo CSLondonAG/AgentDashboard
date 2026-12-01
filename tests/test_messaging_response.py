@@ -56,3 +56,16 @@ def test_long_routing_wait_alone_does_not_flag_agent_for_review():
     snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30))
     assert snap.median_speed_to_answer_seconds == 180
     assert snap.review_sessions.empty
+
+
+def test_verified_response_is_attributed_only_to_matching_first_agent_work():
+    work = pd.DataFrame([{"Agent Work ID": "0Bz123", "User: Full Name": "Agent A", "Accept Date": "2026-11-30 09:00",
+                          "Handle Time": 100, "Speed To Answer": 10, "Messaging Session Name": "S1"}])
+    metrics = pd.DataFrame([{"Messaging Session Name": "S1", "Messaging Session Metric Type": "Service Rep Accept To First Response Time",
+                             "Messaging Session Metric Value": 0}])
+    verified = pd.DataFrame([{"Messaging Session Name": "S1", "Agent Work ID": "0Bz123", "First Response Seconds": 44.068}])
+    snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30), verified)
+    assert snap.median_first_response_seconds == 44.068
+    verified.loc[0, "Agent Work ID"] = "0BzOTHER"
+    snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30), verified)
+    assert snap.measurable_responses == 0

@@ -199,6 +199,7 @@ def calculate_agent_messaging_snapshot(
     agent: str,
     start_date: date,
     end_date: date,
+    verified_responses: Optional[pd.DataFrame] = None,
 ) -> AgentMessagingSnapshot:
     """Return Messaging KPIs that can be attributed to one agent."""
     required_work = {
@@ -299,6 +300,21 @@ def calculate_agent_messaging_snapshot(
         response_by_session = eligible_first_response.set_index("Messaging Session Name")[
             "Messaging Session Metric Value"
         ]
+
+    required_verified = {"Messaging Session Name", "Agent Work ID", "First Response Seconds"}
+    if (verified_responses is not None and required_verified.issubset(verified_responses.columns)
+            and "Agent Work ID" in unique_first.columns):
+        verified = verified_responses.copy()
+        verified = verified.loc[~verified["Messaging Session Name"].duplicated(keep=False)]
+        verified["First Response Seconds"] = _finite_numeric(verified["First Response Seconds"])
+        verified = verified[verified["First Response Seconds"].notna() & (verified["First Response Seconds"] >= 0)]
+        first_work = unique_first.set_index("Messaging Session Name")["Agent Work ID"].astype(str).str[:15]
+        verified = verified[verified["Messaging Session Name"].isin(included_sessions)]
+        verified = verified[verified["Messaging Session Name"].map(owner_by_session).eq(selected_key)]
+        verified = verified[verified["Messaging Session Name"].map(first_work).eq(verified["Agent Work ID"].astype(str).str[:15])]
+        if not verified.empty:
+            overrides = verified.set_index("Messaging Session Name")["First Response Seconds"]
+            response_by_session = pd.concat([response_by_session.drop(index=overrides.index, errors="ignore"), overrides])
 
     handle_values = per_session["Agent_Handle_Secs"].dropna()
     response_values = response_by_session

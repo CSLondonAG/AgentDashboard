@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import importlib
+from pathlib import Path
 import streamlit.components.v1 as components
 from pandas.errors import EmptyDataError
 from datetime import datetime, timedelta, time as dtime, date as date_type
@@ -459,6 +460,8 @@ def load_data():
     df_messaging_work,
     df_messaging_metrics,
 ) = load_data()
+df_verified_responses = (safe_read_csv("report_messaging_verified_responses.csv")
+                         if Path("report_messaging_verified_responses.csv").exists() else pd.DataFrame())
 
 if df_presence.empty or df_items.empty or df_shifts.empty:
     st.error("One or more data files are empty or missing. Please check report_items.csv, report_presence.csv, and shifts.csv.")
@@ -791,6 +794,7 @@ messaging_snapshot = calculate_agent_messaging_snapshot(
     agent,
     start_date,
     end_date,
+    df_verified_responses,
 )
 
 # List of days in the selected range
