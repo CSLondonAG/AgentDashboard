@@ -1,10 +1,15 @@
 import streamlit as st
 import pandas as pd
+import importlib
 import streamlit.components.v1 as components
 from pandas.errors import EmptyDataError
 from datetime import datetime, timedelta, time as dtime, date as date_type
 from typing import List, Optional, Tuple
 
+# Streamlit reruns this script after a deployment but may keep imported modules
+# cached. Refresh the KPI module so live updates use the deployed calculations.
+import messaging_kpis
+importlib.reload(messaging_kpis)
 from messaging_kpis import (
     build_agent_messaging_cards,
     build_agent_messaging_summary_tile,

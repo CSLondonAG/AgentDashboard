@@ -1,0 +1,47 @@
+from datetime import date
+
+import pandas as pd
+
+from messaging_kpis import calculate_agent_messaging_snapshot
+
+
+def test_response_metrics_and_review_use_agent_acceptance_clock():
+    work = pd.DataFrame([
+        {"User: Full Name": "Agent A", "Accept Date": "2026-11-30 09:00",
+         "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S1"},
+        {"User: Full Name": "Agent A", "Accept Date": "2026-11-30 10:00",
+         "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S2"},
+        {"User: Full Name": "Agent B", "Accept Date": "2026-11-30 10:10",
+         "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S2"},
+    ])
+    metrics = pd.DataFrame([
+        {"Messaging Session Name": name, "Messaging Session Metric Type": kind,
+         "Messaging Session Metric Value": value}
+        for name, kind, value in [
+            ("S1", "Service Rep First Response Time", 180),
+            ("S1", "Service Rep Accept To First Response Time", 20),
+            ("S2", "Service Rep First Response Time", 190),
+            ("S2", "Service Rep Accept To First Response Time", 80),
+        ]
+    ])
+    snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30))
+    assert snap.measurable_responses == 2
+    assert snap.first_response_within_60_pct == 50
+    assert snap.median_first_response_seconds == 50
+    assert snap.daily.iloc[0]["Median First Response (s)"] == 50
+    assert snap.review_sessions["Messaging Session"].tolist() == ["S2"]
+    assert snap.review_sessions.iloc[0]["First Response (s)"] == 80
+
+    transferred = calculate_agent_messaging_snapshot(work, metrics, "Agent B", date(2026, 11, 30), date(2026, 11, 30))
+    assert transferred.measurable_responses == 0
+    assert transferred.median_first_response_seconds is None
+
+
+def test_old_metric_alone_does_not_supply_a_first_response():
+    work = pd.DataFrame([{"User: Full Name": "Agent A", "Accept Date": "2026-11-30 09:00",
+                          "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S1"}])
+    metrics = pd.DataFrame([{"Messaging Session Name": "S1", "Messaging Session Metric Type": "Service Rep First Response Time",
+                             "Messaging Session Metric Value": 25}])
+    snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30))
+    assert snap.measurable_responses == 0
+    assert snap.first_response_within_60_pct is None

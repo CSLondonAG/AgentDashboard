@@ -145,8 +145,8 @@ def build_agent_messaging_cards(
         MessagingCard("Total Handling Time", _format_hhmmss(snapshot.total_handle_seconds), "Selected agent only"),
         MessagingCard("Transfer Involvement", f"{snapshot.transfer_involvement:,}", "Sessions involving another human agent"),
         MessagingCard("Median Speed to Answer", _format_mmss(snapshot.median_speed_to_answer_seconds), "Routing to acceptance"),
-        MessagingCard("First Response <=60s", response_pct, "First-agent sessions only"),
-        MessagingCard("Median First Response", _format_mmss(snapshot.median_first_response_seconds), "First-agent sessions only"),
+        MessagingCard("First Response <=60s", response_pct, "From acceptance to first response; first agent only"),
+        MessagingCard("Median First Response", _format_mmss(snapshot.median_first_response_seconds), "From acceptance to first response; first agent only"),
         MessagingCard("Measurable Responses", f"{snapshot.measurable_responses:,}", "Response KPI denominator"),
     )
 
@@ -281,7 +281,7 @@ def calculate_agent_messaging_snapshot(
         )
         first_response = metrics[
             metrics["Messaging Session Metric Type"].astype(str).str.strip()
-            == "Service Rep First Response Time"
+            == "Service Rep Accept To First Response Time"
         ].drop_duplicates("Messaging Session Name")
         eligible_sessions = {
             session
