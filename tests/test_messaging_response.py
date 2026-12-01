@@ -69,3 +69,23 @@ def test_verified_response_is_attributed_only_to_matching_first_agent_work():
     verified.loc[0, "Agent Work ID"] = "0BzOTHER"
     snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30), verified)
     assert snap.measurable_responses == 0
+
+
+def test_transfer_highlights_no_reply_and_measures_later_agent_from_own_acceptance():
+    work = pd.DataFrame([
+        {"Agent Work ID": "0BzFIRST", "User: Full Name": "John", "Accept Date": "2026-11-30 09:00",
+         "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S1"},
+        {"Agent Work ID": "0BzSECOND", "User: Full Name": "Agent B", "Accept Date": "2026-11-30 09:03",
+         "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S1"},
+    ])
+    metrics = pd.DataFrame([{"Messaging Session Name": "S1", "Messaging Session Metric Type": "Service Rep Accept To First Response Time", "Messaging Session Metric Value": 0}])
+    assignments = pd.DataFrame([
+        {"Messaging Session Name": "S1", "Agent Work ID": "0BzFIRST", "Response Status": "no_recorded_reply", "First Response Seconds": None},
+        {"Messaging Session Name": "S1", "Agent Work ID": "0BzSECOND", "Response Status": "responded", "First Response Seconds": 30},
+    ])
+    john = calculate_agent_messaging_snapshot(work, metrics, "John", date(2026, 11, 30), date(2026, 11, 30), None, assignments)
+    later = calculate_agent_messaging_snapshot(work, metrics, "Agent B", date(2026, 11, 30), date(2026, 11, 30), None, assignments)
+    assert "No agent reply recorded" in john.review_sessions.iloc[0]["Review Reason"]
+    assert john.measurable_responses == 0
+    assert later.first_response_within_60_pct == 100
+    assert later.median_first_response_seconds == 30

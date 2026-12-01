@@ -145,8 +145,8 @@ def build_agent_messaging_cards(
         MessagingCard("Total Handling Time", _format_hhmmss(snapshot.total_handle_seconds), "Selected agent only"),
         MessagingCard("Transfer Involvement", f"{snapshot.transfer_involvement:,}", "Sessions involving another human agent"),
         MessagingCard("Median Speed to Answer", _format_mmss(snapshot.median_speed_to_answer_seconds), "Routing time for context; not an agent performance target"),
-        MessagingCard("First Response <=60s", response_pct, "From acceptance to first response; first agent only"),
-        MessagingCard("Median First Response", _format_mmss(snapshot.median_first_response_seconds), "From acceptance to first response; first agent only"),
+        MessagingCard("First Response <=60s", response_pct, "From the agent's own acceptance to their first reply; verified assignments where available"),
+        MessagingCard("Median First Response", _format_mmss(snapshot.median_first_response_seconds), "From the agent's own acceptance to their first reply; verified assignments where available"),
         MessagingCard("Measurable Responses", f"{snapshot.measurable_responses:,}", "Response KPI denominator"),
     )
 
@@ -200,6 +200,7 @@ def calculate_agent_messaging_snapshot(
     start_date: date,
     end_date: date,
     verified_responses: Optional[pd.DataFrame] = None,
+    assignment_responses: Optional[pd.DataFrame] = None,
 ) -> AgentMessagingSnapshot:
     """Return Messaging KPIs that can be attributed to one agent."""
     required_work = {
@@ -316,6 +317,26 @@ def calculate_agent_messaging_snapshot(
             overrides = verified.set_index("Messaging Session Name")["First Response Seconds"]
             response_by_session = pd.concat([response_by_session.drop(index=overrides.index, errors="ignore"), overrides])
 
+    no_reply_sessions = set()
+    required_assignment = {"Messaging Session Name", "Agent Work ID", "Response Status", "First Response Seconds"}
+    if (assignment_responses is not None and required_assignment.issubset(assignment_responses.columns)
+            and "Agent Work ID" in selected_in_period.columns):
+        details = assignment_responses.copy()
+        details["_Work ID"] = details["Agent Work ID"].astype(str).str[:15]
+        details = details.loc[~details["_Work ID"].duplicated(keep=False)]
+        own = selected_in_period.copy()
+        own["_Work ID"] = own["Agent Work ID"].astype(str).str[:15]
+        matched = own.merge(details, on=["_Work ID", "Messaging Session Name"], how="inner")
+        no_reply_sessions = set(matched.loc[matched["Response Status"].eq("no_recorded_reply"), "Messaging Session Name"])
+        matched["First Response Seconds"] = _finite_numeric(matched["First Response Seconds"])
+        answered = matched[matched["Response Status"].eq("responded") & matched["First Response Seconds"].ge(0)]
+        answered = answered.sort_values("Accept Date").drop_duplicates("Messaging Session Name")
+        without_reply = no_reply_sessions - set(answered["Messaging Session Name"])
+        response_by_session = response_by_session.drop(index=list(without_reply), errors="ignore")
+        if not answered.empty:
+            overrides = answered.set_index("Messaging Session Name")["First Response Seconds"]
+            response_by_session = pd.concat([response_by_session.drop(index=overrides.index, errors="ignore"), overrides])
+
     handle_values = per_session["Agent_Handle_Secs"].dropna()
     response_values = response_by_session
     measurable = int(len(response_values))
@@ -328,6 +349,8 @@ def calculate_agent_messaging_snapshot(
         speed_seconds = speed_by_session.get(session_name)
         first_response_seconds = response_by_session.get(session_name)
         reasons = []
+        if session_name in no_reply_sessions:
+            reasons.append("No agent reply recorded during an assignment")
         if pd.notna(first_response_seconds) and first_response_seconds > 60:
             reasons.append("First response >60s")
         if pd.notna(handle_seconds) and handle_seconds >= 15 * 60:

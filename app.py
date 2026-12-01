@@ -462,6 +462,8 @@ def load_data():
 ) = load_data()
 df_verified_responses = (safe_read_csv("report_messaging_verified_responses.csv")
                          if Path("report_messaging_verified_responses.csv").exists() else pd.DataFrame())
+df_assignment_responses = (safe_read_csv("report_messaging_assignment_responses.csv")
+                           if Path("report_messaging_assignment_responses.csv").exists() else pd.DataFrame())
 
 if df_presence.empty or df_items.empty or df_shifts.empty:
     st.error("One or more data files are empty or missing. Please check report_items.csv, report_presence.csv, and shifts.csv.")
@@ -795,6 +797,7 @@ messaging_snapshot = calculate_agent_messaging_snapshot(
     start_date,
     end_date,
     df_verified_responses,
+    df_assignment_responses,
 )
 
 # List of days in the selected range
@@ -1041,6 +1044,19 @@ else:
     # =========================================================
     st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
     review_count = len(messaging_snapshot.review_sessions)
+    if not Path("report_messaging_assignment_responses.csv").exists():
+        st.info("Assignment-level reply review is unavailable until the verified assignment export is uploaded.")
+    else:
+        _no_reply = messaging_snapshot.review_sessions[
+            messaging_snapshot.review_sessions["Review Reason"].str.contains(
+                "No agent reply recorded during an assignment", regex=False, na=False)
+        ] if not messaging_snapshot.review_sessions.empty else messaging_snapshot.review_sessions
+        with st.expander(f"Sessions with an assignment with no recorded agent reply ({len(_no_reply)})", expanded=False):
+            st.caption("Recorded conversation events are checked within each assignment. Review the conversation before drawing conclusions.")
+            if _no_reply.empty:
+                st.info("No matching assignments in this selection.")
+            else:
+                st.dataframe(format_messaging_review_sessions(_no_reply), width="stretch", hide_index=True)
     with st.expander(
         f"Messaging Sessions Requiring Review ({review_count})", expanded=False
     ):
