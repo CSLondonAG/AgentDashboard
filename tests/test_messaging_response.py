@@ -45,3 +45,14 @@ def test_old_metric_alone_does_not_supply_a_first_response():
     snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30))
     assert snap.measurable_responses == 0
     assert snap.first_response_within_60_pct is None
+
+
+def test_long_routing_wait_alone_does_not_flag_agent_for_review():
+    work = pd.DataFrame([{"User: Full Name": "Agent A", "Accept Date": "2026-11-30 09:00",
+                          "Handle Time": 100, "Speed To Answer": 180, "Messaging Session Name": "S1"}])
+    metrics = pd.DataFrame([{"Messaging Session Name": "S1",
+                             "Messaging Session Metric Type": "Service Rep Accept To First Response Time",
+                             "Messaging Session Metric Value": 20}])
+    snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30))
+    assert snap.median_speed_to_answer_seconds == 180
+    assert snap.review_sessions.empty
