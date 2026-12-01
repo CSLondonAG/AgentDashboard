@@ -89,3 +89,37 @@ def test_transfer_highlights_no_reply_and_measures_later_agent_from_own_acceptan
     assert john.measurable_responses == 0
     assert later.first_response_within_60_pct == 100
     assert later.median_first_response_seconds == 30
+
+
+def test_same_agent_repeated_session_counts_each_assignment_response():
+    work = pd.DataFrame([
+        {"Agent Work ID": "FIRST", "User: Full Name": "Nomsa", "Accept Date": "2026-11-30 09:00", "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S1"},
+        {"Agent Work ID": "SECOND", "User: Full Name": "Nomsa", "Accept Date": "2026-11-30 10:00", "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S1"},
+    ])
+    assignments = pd.DataFrame([
+        {"Messaging Session Name": "S1", "Agent Work ID": "FIRST", "Response Status": "responded", "First Response Seconds": 30},
+        {"Messaging Session Name": "S1", "Agent Work ID": "SECOND", "Response Status": "responded", "First Response Seconds": 75},
+    ])
+    snap = calculate_agent_messaging_snapshot(work, pd.DataFrame(), "Nomsa", date(2026, 11, 30), date(2026, 11, 30), None, assignments)
+    assert snap.sessions_handled == 1
+    assert snap.accepted_assignments == 2
+    assert snap.measurable_responses == 2
+    assert snap.first_response_within_60_pct == 50
+    assert snap.median_first_response_seconds == 52.5
+    assert snap.daily.iloc[0]["Measurable Responses"] == 2
+    assert "First response >60s" in snap.review_sessions.iloc[0]["Review Reason"]
+
+
+def test_reopened_session_response_is_counted_on_its_acceptance_day():
+    work = pd.DataFrame([
+        {"Agent Work ID": "FIRST", "User: Full Name": "Nomsa", "Accept Date": "2026-11-29 09:00", "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S1"},
+        {"Agent Work ID": "SECOND", "User: Full Name": "Nomsa", "Accept Date": "2026-11-30 10:00", "Handle Time": 100, "Speed To Answer": 5, "Messaging Session Name": "S1"},
+    ])
+    assignments = pd.DataFrame([
+        {"Messaging Session Name": "S1", "Agent Work ID": "FIRST", "Response Status": "responded", "First Response Seconds": 30},
+        {"Messaging Session Name": "S1", "Agent Work ID": "SECOND", "Response Status": "responded", "First Response Seconds": 75},
+    ])
+    snap = calculate_agent_messaging_snapshot(work, pd.DataFrame(), "Nomsa", date(2026, 11, 30), date(2026, 11, 30), None, assignments)
+    assert snap.sessions_handled == 1 and snap.measurable_responses == 1
+    assert snap.median_first_response_seconds == 75
+    assert snap.daily.iloc[0]["Date"] == date(2026, 11, 30)

@@ -12,6 +12,7 @@ from pandas.errors import EmptyDataError, ParserError
 @dataclass(frozen=True)
 class AgentMessagingSnapshot:
     sessions_handled: int = 0
+    accepted_assignments: int = 0
     aht_seconds: Optional[float] = None
     total_handle_seconds: float = 0.0
     transfer_involvement: int = 0
@@ -145,9 +146,9 @@ def build_agent_messaging_cards(
         MessagingCard("Total Handling Time", _format_hhmmss(snapshot.total_handle_seconds), "Selected agent only"),
         MessagingCard("Transfer Involvement", f"{snapshot.transfer_involvement:,}", "Sessions involving another human agent"),
         MessagingCard("Median Speed to Answer", _format_mmss(snapshot.median_speed_to_answer_seconds), "Routing time for context; not an agent performance target"),
-        MessagingCard("First Response <=60s", response_pct, "From the agent's own acceptance to their first reply; verified assignments where available"),
-        MessagingCard("Median First Response", _format_mmss(snapshot.median_first_response_seconds), "From the agent's own acceptance to their first reply; verified assignments where available"),
-        MessagingCard("Measurable Responses", f"{snapshot.measurable_responses:,}", "Response KPI denominator"),
+        MessagingCard("Assignment Response <=60s", response_pct, "Timed accepted assignments; the clock starts at this agent's acceptance. Unverified assignments are excluded."),
+        MessagingCard("Median Assignment Response", _format_mmss(snapshot.median_first_response_seconds), "Median first reply after acceptance across timed assignments."),
+        MessagingCard("Timed Assignments", f"{snapshot.measurable_responses:,} / {snapshot.accepted_assignments:,}", "Timed responses out of accepted assignments; unverified assignments are excluded from the rate"),
     )
 
 
@@ -166,7 +167,7 @@ def format_messaging_review_sessions(review_sessions: pd.DataFrame) -> pd.DataFr
         "Messaging Session",
         "Handle Time",
         "Speed To Answer",
-        "First Response",
+        "Longest Assignment Response",
         "Review Reason",
     ]
     if review_sessions is None or review_sessions.empty or not set(source_columns).issubset(
@@ -182,7 +183,7 @@ def format_messaging_review_sessions(review_sessions: pd.DataFrame) -> pd.DataFr
     duration_columns = {
         "Handle Time (s)": "Handle Time",
         "Speed To Answer (s)": "Speed To Answer",
-        "First Response (s)": "First Response",
+        "First Response (s)": "Longest Assignment Response",
     }
     for source, target in duration_columns.items():
         display[target] = pd.to_numeric(display[source], errors="coerce").apply(_format_mmss)
@@ -238,21 +239,18 @@ def calculate_agent_messaging_snapshot(
     if selected.empty:
         return _empty_snapshot()
 
+    selected_in_period = selected[selected["Accept Date"].dt.date.between(start_date, end_date)].copy()
     per_session = (
-        selected.groupby("Messaging Session Name", as_index=False)
+        selected_in_period.groupby("Messaging Session Name", as_index=False)
         .agg(
             Agent_Accept=("Accept Date", "min"),
             Agent_Handle_Secs=("Handle Time", lambda values: values.sum(min_count=1)),
         )
     )
-    per_session = per_session[
-        per_session["Agent_Accept"].dt.date.between(start_date, end_date)
-    ].copy()
     if per_session.empty:
         return _empty_snapshot()
 
     included_sessions = set(per_session["Messaging Session Name"])
-    selected_in_period = selected[selected["Messaging Session Name"].isin(included_sessions)]
     speed_values = selected_in_period["Speed To Answer"].dropna()
     speed_by_session = selected_in_period.groupby("Messaging Session Name")[
         "Speed To Answer"
@@ -268,6 +266,7 @@ def calculate_agent_messaging_snapshot(
         first_rows["Messaging Session Name"].map(first_agent_counts).eq(1)
     ].drop_duplicates("Messaging Session Name")
     owner_by_session = unique_first.set_index("Messaging Session Name")["_Agent Key"]
+    first_dates = unique_first.set_index("Messaging Session Name")["Accept Date"].dt.date
 
     response_by_session = pd.Series(dtype="float64")
     required_metrics = {
@@ -290,6 +289,7 @@ def calculate_agent_messaging_snapshot(
             for session in included_sessions
             if session in owner_by_session.index
             and owner_by_session.loc[session] == selected_key
+            and start_date <= first_dates.loc[session] <= end_date
         }
         eligible_first_response = first_response.loc[
             first_response["Messaging Session Name"].isin(eligible_sessions),
@@ -312,12 +312,14 @@ def calculate_agent_messaging_snapshot(
         first_work = unique_first.set_index("Messaging Session Name")["Agent Work ID"].astype(str).str[:15]
         verified = verified[verified["Messaging Session Name"].isin(included_sessions)]
         verified = verified[verified["Messaging Session Name"].map(owner_by_session).eq(selected_key)]
+        verified = verified[verified["Messaging Session Name"].map(first_dates).between(start_date, end_date)]
         verified = verified[verified["Messaging Session Name"].map(first_work).eq(verified["Agent Work ID"].astype(str).str[:15])]
         if not verified.empty:
             overrides = verified.set_index("Messaging Session Name")["First Response Seconds"]
             response_by_session = pd.concat([response_by_session.drop(index=overrides.index, errors="ignore"), overrides])
 
     no_reply_sessions = set()
+    assignment_records = pd.DataFrame(columns=["Messaging Session Name", "Accept Date", "Response Seconds"])
     required_assignment = {"Messaging Session Name", "Agent Work ID", "Response Status", "First Response Seconds"}
     if (assignment_responses is not None and required_assignment.issubset(assignment_responses.columns)
             and "Agent Work ID" in selected_in_period.columns):
@@ -330,15 +332,19 @@ def calculate_agent_messaging_snapshot(
         no_reply_sessions = set(matched.loc[matched["Response Status"].eq("no_recorded_reply"), "Messaging Session Name"])
         matched["First Response Seconds"] = _finite_numeric(matched["First Response Seconds"])
         answered = matched[matched["Response Status"].eq("responded") & matched["First Response Seconds"].ge(0)]
-        answered = answered.sort_values("Accept Date").drop_duplicates("Messaging Session Name")
-        without_reply = no_reply_sessions - set(answered["Messaging Session Name"])
-        response_by_session = response_by_session.drop(index=list(without_reply), errors="ignore")
+        response_by_session = response_by_session.drop(index=matched["Messaging Session Name"].unique(), errors="ignore")
         if not answered.empty:
-            overrides = answered.set_index("Messaging Session Name")["First Response Seconds"]
-            response_by_session = pd.concat([response_by_session.drop(index=overrides.index, errors="ignore"), overrides])
+            assignment_records = answered[["Messaging Session Name", "Accept Date", "First Response Seconds"]].rename(columns={"First Response Seconds": "Response Seconds"})
+
+    fallback_dates = per_session.set_index("Messaging Session Name")["Agent_Accept"]
+    fallback_records = pd.DataFrame({"Messaging Session Name": response_by_session.index,
+                                     "Response Seconds": response_by_session.values,
+                                     "Accept Date": response_by_session.index.map(fallback_dates)})
+    response_records = pd.concat([fallback_records, assignment_records], ignore_index=True)
+    response_by_session = response_records.groupby("Messaging Session Name")["Response Seconds"].max()
 
     handle_values = per_session["Agent_Handle_Secs"].dropna()
-    response_values = response_by_session
+    response_values = response_records["Response Seconds"]
     measurable = int(len(response_values))
     review_rows = []
     for row in per_session.itertuples(index=False):
@@ -381,14 +387,15 @@ def calculate_agent_messaging_snapshot(
     ).sort_values("Accepted At").reset_index(drop=True)
 
     daily_rows = []
-    for day, day_sessions in per_session.groupby(per_session["Agent_Accept"].dt.date):
+    for day in sorted(selected_in_period["Accept Date"].dt.date.unique()):
+        day_sessions = per_session[per_session["Agent_Accept"].dt.date == day]
         session_names = set(day_sessions["Messaging Session Name"])
         day_handle = day_sessions["Agent_Handle_Secs"].dropna()
         day_speed = selected_in_period.loc[
             selected_in_period["Messaging Session Name"].isin(session_names),
             "Speed To Answer",
         ].dropna()
-        day_response = response_by_session[response_by_session.index.isin(session_names)]
+        day_response = response_records.loc[pd.to_datetime(response_records["Accept Date"]).dt.date == day, "Response Seconds"]
         daily_rows.append(
             {
                 "Date": day,
@@ -412,6 +419,7 @@ def calculate_agent_messaging_snapshot(
 
     return AgentMessagingSnapshot(
         sessions_handled=int(len(per_session)),
+        accepted_assignments=int(len(selected_in_period)),
         aht_seconds=float(handle_values.mean()) if len(handle_values) else None,
         total_handle_seconds=float(handle_values.sum()) if len(handle_values) else 0.0,
         transfer_involvement=int(per_session["Transferred"].sum()),
