@@ -9,6 +9,7 @@ from typing import List, Optional, Tuple
 
 # Streamlit reruns this script after a deployment but may keep imported modules
 # cached. Refresh the KPI module so live updates use the deployed calculations.
+from messaging_coverage import assignment_coverage
 import messaging_kpis
 importlib.reload(messaging_kpis)
 from messaging_kpis import (
@@ -965,6 +966,18 @@ else:
         """, unsafe_allow_html=True)
 
     st.markdown("#### Enhanced Messaging Performance")
+    coverage = assignment_coverage(
+        df_messaging_work, df_assignment_responses, agent, start_date, end_date
+    )
+    if coverage.accepted:
+        st.caption(f"Conversation-verified assignments: {coverage.verified}/{coverage.accepted}. "
+                   f"Latest acceptance in verified export: {coverage.export_latest_utc or 'Unavailable'}.")
+        if not coverage.complete:
+            st.warning("Assignment response coverage is incomplete for this selection. "
+                       "Response metrics may include fallback Salesforce session-level timings "
+                       "for the first agent only; treat them as provisional, not verified "
+                       "assignment-level performance. Missing replies cannot be assessed for "
+                       "unverified assignments.")
     messaging_cards = build_agent_messaging_cards(messaging_snapshot)
     for card_start in range(0, len(messaging_cards), 4):
         card_columns = st.columns(4)
@@ -1044,9 +1057,13 @@ else:
     # =========================================================
     st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
     review_count = len(messaging_snapshot.review_sessions)
-    if not Path("report_messaging_assignment_responses.csv").exists():
-        st.info("Assignment-level reply review is unavailable until the verified assignment export is uploaded.")
+    if not coverage.accepted:
+        st.info("No accepted Messaging assignments in this selection.")
+    elif not coverage.verified:
+        st.warning("Assignment-level reply review unavailable: no verified assignments match this selection.")
     else:
+        if not coverage.complete:
+            st.warning("The no-reply count covers verified assignments only; it is not a total for the selected period.")
         _no_reply = messaging_snapshot.review_sessions[
             messaging_snapshot.review_sessions["Review Reason"].str.contains(
                 "No agent reply recorded during an assignment", regex=False, na=False)
