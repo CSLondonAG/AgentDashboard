@@ -142,14 +142,14 @@ def build_agent_messaging_cards(
         else f"{snapshot.first_response_within_60_pct:.1f}%"
     )
     return (
-        MessagingCard("Sessions Handled", f"{snapshot.sessions_handled:,}", "Unique accepted sessions"),
-        MessagingCard("Messaging AHT", _format_mmss(snapshot.aht_seconds), "Mean agent handle time per session"),
-        MessagingCard("Total Handling Time", _format_hhmmss(snapshot.total_handle_seconds), "Selected agent only"),
-        MessagingCard("Transfer Involvement", f"{snapshot.transfer_involvement:,}", "Sessions involving another human agent"),
-        MessagingCard("Median Speed to Answer", _format_mmss(snapshot.median_speed_to_answer_seconds), "Routing time for context; not an agent performance target"),
-        MessagingCard("Assignment Response <=60s", response_pct, "Timed accepted assignments; the clock starts at this agent's acceptance. Unverified assignments are excluded."),
-        MessagingCard("Median Assignment Response", _format_mmss(snapshot.median_first_response_seconds), "Median first reply after acceptance across timed assignments."),
-        MessagingCard("Timed Assignments", f"{snapshot.measurable_responses:,} / {snapshot.accepted_assignments:,}", "Timed responses out of accepted assignments; unverified assignments are excluded from the rate"),
+        MessagingCard("Sessions Handled", f"{snapshot.sessions_handled:,}", "Different customer messaging conversations this agent accepted. A conversation counts once even if it was assigned several times."),
+        MessagingCard("Messaging AHT", _format_mmss(snapshot.aht_seconds), "Average time this agent spent handling a messaging conversation. Useful for understanding how much work each conversation needs."),
+        MessagingCard("Total Handling Time", _format_hhmmss(snapshot.total_handle_seconds), "Total recorded time this agent spent handling messaging conversations in the selected dates."),
+        MessagingCard("Transfer Involvement", f"{snapshot.transfer_involvement:,}", "Conversations this agent worked on that also involved another human agent. Useful for understanding handovers."),
+        MessagingCard("Median Speed to Answer", _format_mmss(snapshot.median_speed_to_answer_seconds), "Typical time for a messaging assignment to reach acceptance. This describes routing, not how well the agent performed."),
+        MessagingCard("Assignment Response <=60s", response_pct, "Of this agent's assignments with reliable timings, how many received a reply within 60 seconds of acceptance? Transferred conversations count as new assignments."),
+        MessagingCard("Median Assignment Response", _format_mmss(snapshot.median_first_response_seconds), "Typical time this agent took to reply after accepting an assignment. The middle time is shown so unusual delays do not distort it."),
+        MessagingCard("Timed Assignments", f"{snapshot.measurable_responses:,} / {snapshot.accepted_assignments:,}", "How many accepted assignments have reliable reply times. Only those timed assignments are used for the response percentage; unverified ones are left out."),
     )
 
 
