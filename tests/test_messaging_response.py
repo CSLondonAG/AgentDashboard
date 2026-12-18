@@ -25,12 +25,13 @@ def test_response_metrics_and_review_use_agent_acceptance_clock():
         ]
     ])
     snap = calculate_agent_messaging_snapshot(work, metrics, "Agent A", date(2026, 11, 30), date(2026, 11, 30))
-    assert snap.measurable_responses == 2
-    assert snap.first_response_within_60_pct == 50
-    assert snap.median_first_response_seconds == 50
-    assert snap.daily.iloc[0]["Median First Response (s)"] == 50
+    assert snap.measurable_responses == 1
+    assert snap.first_response_within_60_pct == 100
+    assert snap.median_first_response_seconds == 20
+    assert snap.daily.iloc[0]["Median First Response (s)"] == 20
+    assert snap.unassessed_assignments == 1
     assert snap.review_sessions["Messaging Session"].tolist() == ["S2"]
-    assert snap.review_sessions.iloc[0]["First Response (s)"] == 80
+    assert pd.isna(snap.review_sessions.iloc[0]["First Response (s)"])
 
     transferred = calculate_agent_messaging_snapshot(work, metrics, "Agent B", date(2026, 11, 30), date(2026, 11, 30))
     assert transferred.measurable_responses == 0
