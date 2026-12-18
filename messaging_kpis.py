@@ -7,7 +7,7 @@ from typing import Optional
 
 import pandas as pd
 from pandas.errors import EmptyDataError, ParserError
-from assignment_response_common import classify_assignment_responses
+from assignment_response_common import classify_assignment_responses, parse_messaging_datetimes
 
 
 @dataclass(frozen=True)
@@ -102,12 +102,8 @@ def calculate_agent_messaging_intervals(
     work["_Agent Key"] = (
         work["User: Full Name"].astype("string").str.strip().str.casefold()
     )
-    work["Accept Date"] = pd.to_datetime(
-        work["Accept Date"], format="mixed", dayfirst=True, errors="coerce"
-    )
-    work["Close Date"] = pd.to_datetime(
-        work["Close Date"], format="mixed", dayfirst=True, errors="coerce"
-    )
+    work["Accept Date"] = parse_messaging_datetimes(work["Accept Date"])
+    work["Close Date"] = parse_messaging_datetimes(work["Close Date"])
     selected = work[
         work["_Agent Key"].eq(agent_key)
         & work["Accept Date"].notna()
@@ -223,9 +219,7 @@ def calculate_agent_messaging_snapshot(
     work["User: Full Name"] = work["User: Full Name"].astype("string").str.strip()
     work["_Agent Key"] = work["User: Full Name"].str.casefold()
     work["Messaging Session Name"] = work["Messaging Session Name"].astype(str).str.strip()
-    work["Accept Date"] = pd.to_datetime(
-        work["Accept Date"], format="mixed", dayfirst=True, errors="coerce"
-    )
+    work["Accept Date"] = parse_messaging_datetimes(work["Accept Date"])
     work["Handle Time"] = _finite_numeric(work["Handle Time"])
     work["Speed To Answer"] = _finite_numeric(work["Speed To Answer"])
 

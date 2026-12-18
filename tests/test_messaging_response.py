@@ -124,3 +124,30 @@ def test_reopened_session_response_is_counted_on_its_acceptance_day():
     assert snap.sessions_handled == 1 and snap.measurable_responses == 1
     assert snap.median_first_response_seconds == 75
     assert snap.daily.iloc[0]["Date"] == date(2026, 11, 30)
+
+
+def test_snapshot_and_intervals_keep_iso_and_uk_calendar_dates():
+    from messaging_kpis import calculate_agent_messaging_intervals
+
+    work = pd.DataFrame({
+        "Agent Work ID": ["A", "B", "C"],
+        "Messaging Session Name": ["S1", "S2", "S3"],
+        "User: Full Name": ["Agent"] * 3,
+        "Accept Date": ["2026-12-07 10:00", "07/12/2026 11:00", "2026-07-12 10:00"],
+        "Close Date": ["2026-12-07 10:05", "07/12/2026 11:05", "2026-07-12 10:05"],
+        "Handle Time": [300] * 3,
+        "Speed To Answer": [5] * 3,
+    })
+    metrics = pd.DataFrame({
+        "Messaging Session Name": ["S1", "S2", "S3"],
+        "Messaging Session Metric Type": ["Service Rep Accept To First Response Time"] * 3,
+        "Messaging Session Metric Value": [30, 90, 15],
+    })
+    day = date(2026, 12, 7)
+    snap = calculate_agent_messaging_snapshot(work, metrics, "Agent", day, day)
+    assert (snap.accepted_assignments, snap.measurable_responses, snap.first_response_within_60_pct) == (2, 2, 50)
+    assert snap.median_first_response_seconds == 60
+    assert calculate_agent_messaging_intervals(
+        work, "Agent", pd.Timestamp("2026-12-07"), pd.Timestamp("2026-12-08")
+    ) == ((pd.Timestamp("2026-12-07 10:00"), pd.Timestamp("2026-12-07 10:05")),
+          (pd.Timestamp("2026-12-07 11:00"), pd.Timestamp("2026-12-07 11:05")))
