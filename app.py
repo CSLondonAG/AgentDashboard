@@ -1016,7 +1016,7 @@ else:
     util_chat_col, util_email_col, util_shift_col = st.columns(3)
     with util_chat_col:
         st.markdown(f"""
-            <div class="metric-container" title="Two messaging slots per agent: one active messaging session uses 50% capacity and two use 100%.">
+            <div class="metric-container" title="How much of the time available for messaging was used by customer conversations. One active conversation uses half the agent’s two-conversation capacity; two use all of it. Useful for understanding workload.">
                 <div class="metric-title">Messaging Utilisation</div>
                 <div class="metric-value-accent">{chat_util_display}</div>
                 <div class="metric-title" style="margin-top:8px;">{chat_load_seconds/3600:.1f} load-h of {chat_available_seconds/3600:.1f}h</div>
@@ -1024,7 +1024,7 @@ else:
         """, unsafe_allow_html=True)
     with util_email_col:
         st.markdown(f"""
-            <div class="metric-container" title="During Available_All, email capacity counts only while no chat is active.">
+            <div class="metric-container" title="How much of the agent’s time available for email work was used handling emails. When they are actively handling a conversation, that time is not counted as email capacity too.">
                 <div class="metric-title">Email Utilisation</div>
                 <div class="metric-value-accent">{email_util_display}</div>
                 <div class="metric-title" style="margin-top:8px;">{email_load_seconds/3600:.1f} load-h of {email_capacity_seconds/3600:.1f} assignable-h</div>
@@ -1032,7 +1032,7 @@ else:
         """, unsafe_allow_html=True)
     with util_shift_col:
         st.markdown(f"""
-            <div class="metric-container" title="Capacity-adjusted messaging and email load divided by total available time.">
+            <div class="metric-container" title="How much of the agent’s available shift time was occupied by recorded email and conversation work. Shows workload, not the quality of their work.">
                 <div class="metric-title">Shift Utilisation</div>
                 <div class="metric-value-accent">{shift_util_display}</div>
                 <div class="metric-title" style="margin-top:8px;">{overall_load_seconds/3600:.1f} load-h of {overall_available_seconds/3600:.1f}h</div>
