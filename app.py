@@ -946,7 +946,7 @@ else:
     col_messaging, col_email = st.columns(2)
     with col_messaging:
         st.markdown(f"""
-            <div class="metric-container">
+            <div class="metric-container" title="Average time this agent spent on each messaging conversation, plus the number of different conversations handled. Shows workload, not service quality.">
                 <div class="metric-title">{messaging_summary_tile.primary_label}</div>
                 <div class="metric-value-accent">{messaging_summary_tile.primary_value}</div>
                 <div class="metric-title" style="margin-top:12px;">{messaging_summary_tile.secondary_label}</div>
@@ -956,7 +956,7 @@ else:
 
     with col_email:
         st.markdown(f"""
-            <div class="metric-container">
+            <div class="metric-container" title="Average time this agent spent on an email handling item, plus the number of email work items recorded. One customer case can create several items.">
                 <div class="metric-title">AHT Email (mm:ss)</div>
                 <div class="metric-value-accent">{format_seconds_to_mm_ss(aht_email) if aht_email is not None else "–"}</div>
                 <div class="metric-title" style="margin-top:12px;">Email Items</div>
@@ -966,12 +966,12 @@ else:
 
     st.markdown("#### Enhanced Messaging Performance")
     if messaging_snapshot.accepted_assignments:
-        st.caption(f"Assignment coverage: {messaging_snapshot.verified_assignments} conversation-verified, "
-                   f"{messaging_snapshot.native_assignments} native single-assignment timings, "
-                   f"{messaging_snapshot.no_recorded_replies} with no recorded reply, "
-                   f"{messaging_snapshot.unassessed_assignments} unassessed.")
+        st.caption(f"Response-time data: {messaging_snapshot.verified_assignments} assignments checked against conversations, "
+                   f"{messaging_snapshot.native_assignments} timed from Salesforce for single-agent conversations, "
+                   f"{messaging_snapshot.no_recorded_replies} with no reply found, "
+                   f"{messaging_snapshot.unassessed_assignments} without enough data to check.")
         if messaging_snapshot.unassessed_assignments:
-            st.warning("Some accepted assignments could not be assessed. Missing rows are not counted as no replies.")
+            st.warning("Some accepted assignments do not have enough data to check the reply time. They are not automatically counted as missed replies.")
     messaging_cards = build_agent_messaging_cards(messaging_snapshot)
     for card_start in range(0, len(messaging_cards), 4):
         card_columns = st.columns(4)
@@ -1054,7 +1054,7 @@ else:
     if not messaging_snapshot.accepted_assignments:
         st.info("No accepted Messaging assignments in this selection.")
     elif not messaging_snapshot.verified_assignments:
-        st.warning("Assignment-level reply review unavailable: no verified assignments match this selection.")
+        st.warning("We cannot check individual assignment replies for these dates because there are no verified conversation records.")
     else:
         if messaging_snapshot.unassessed_assignments:
             st.warning("The no-reply count covers verified assignments only; it is not a total for the selected period.")
@@ -1158,7 +1158,7 @@ else:
         box_class = "metric-container-warning" if lunch_warning else "metric-container"
         val_class = "metric-value" if lunch_warning else "metric-value-success"
         st.markdown(f"""
-            <div class="{box_class}">
+            <div class="{box_class}" title="On how many worked days did lunch start within the allowed window? This helps check break timing, not break length.">
                 <div class="metric-title">Lunch Compliance</div>
                 <div class="{val_class}">{lunch_text}</div>
             </div>
@@ -1166,7 +1166,7 @@ else:
 
     with col4:
         st.markdown(f"""
-            <div class="metric-container">
+            <div class="metric-container" title="Total time between the first and last recorded login status on each day. Includes breaks and time not available for contacts.">
                 <div class="metric-title">Total Shift Time</div>
                 <div class="metric-value">{total_shift_display}</div>
             </div>
@@ -1176,7 +1176,7 @@ else:
         box_class = "metric-container-warning" if availability_warning else "metric-container"
         val_class = "metric-value" if availability_warning else "metric-value-success"
         st.markdown(f"""
-            <div class="{box_class}">
+            <div class="{box_class}" title="Total time this agent was marked available for customer contact. Useful for checking service coverage; meetings and approved work may explain lower time.">
                 <div class="metric-title">Total Available Time</div>
                 <div class="{val_class}">{total_available_display}</div>
             </div>
@@ -1329,7 +1329,7 @@ if not lateness_incidents:
     """, unsafe_allow_html=True)
 else:
     st.markdown(f"""
-        <div class="metric-container-warning">
+        <div class="metric-container-warning" title="Total recorded minutes late in the last 30 days. Starts at least five minutes late count. Manually recorded late days may not have a minute value.">
             <div class="metric-title">Total Lateness – Last 30 Days</div>
             <div class="metric-value">{int(total_minutes_late)} min</div>
         </div>
@@ -1389,7 +1389,7 @@ else:
     with col_abs:
         box_class = "metric-container-warning" if absent_days else "metric-container"
         st.markdown(f"""
-            <div class="{box_class}">
+            <div class="{box_class}" title="Scheduled days with no matching login records in the last 90 days, excluding separately recorded sickness. Check missing data before treating this as confirmed absence.">
                 <div class="metric-title">Absence Count – Last 90 Days</div>
                 <div class="metric-value">{len(absent_days)}</div>
             </div>
@@ -1398,7 +1398,7 @@ else:
     with col_sick:
         box_class = "metric-container-warning" if sick_days else "metric-container"
         st.markdown(f"""
-            <div class="{box_class}">
+            <div class="{box_class}" title="Days marked as sickness on the rota in the last 90 days. Shown separately from days with missing login records.">
                 <div class="metric-title">Sickness Count – Last 90 Days</div>
                 <div class="metric-value">{len(sick_days)}</div>
             </div>
