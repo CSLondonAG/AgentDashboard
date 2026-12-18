@@ -7,6 +7,7 @@ from typing import Optional
 
 import pandas as pd
 from pandas.errors import EmptyDataError, ParserError
+from assignment_response_common import classify_assignment_responses
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,10 @@ class AgentMessagingSnapshot:
     first_response_within_60_pct: Optional[float] = None
     median_first_response_seconds: Optional[float] = None
     measurable_responses: int = 0
+    no_recorded_replies: int = 0
+    unassessed_assignments: int = 0
+    verified_assignments: int = 0
+    native_assignments: int = 0
     daily: pd.DataFrame = field(default_factory=pd.DataFrame)
     review_sessions: pd.DataFrame = field(default_factory=pd.DataFrame)
 
@@ -259,88 +264,13 @@ def calculate_agent_messaging_snapshot(
     human_counts = human.groupby("Messaging Session Name")["_Agent Key"].nunique()
     per_session["Transferred"] = per_session["Messaging Session Name"].map(human_counts).fillna(0) > 1
 
-    first_accept = human.groupby("Messaging Session Name")["Accept Date"].transform("min")
-    first_rows = human[human["Accept Date"] == first_accept]
-    first_agent_counts = first_rows.groupby("Messaging Session Name")["_Agent Key"].nunique()
-    unique_first = first_rows[
-        first_rows["Messaging Session Name"].map(first_agent_counts).eq(1)
-    ].drop_duplicates("Messaging Session Name")
-    owner_by_session = unique_first.set_index("Messaging Session Name")["_Agent Key"]
-    first_dates = unique_first.set_index("Messaging Session Name")["Accept Date"].dt.date
-
-    response_by_session = pd.Series(dtype="float64")
-    required_metrics = {
-        "Messaging Session Name",
-        "Messaging Session Metric Type",
-        "Messaging Session Metric Value",
-    }
-    if metrics_long is not None and not metrics_long.empty and required_metrics.issubset(metrics_long.columns):
-        metrics = metrics_long.copy()
-        metrics["Messaging Session Name"] = metrics["Messaging Session Name"].astype(str).str.strip()
-        metrics["Messaging Session Metric Value"] = _finite_numeric(
-            metrics["Messaging Session Metric Value"]
-        )
-        first_response = metrics[
-            metrics["Messaging Session Metric Type"].astype(str).str.strip()
-            == "Service Rep Accept To First Response Time"
-        ].drop_duplicates("Messaging Session Name")
-        eligible_sessions = {
-            session
-            for session in included_sessions
-            if session in owner_by_session.index
-            and owner_by_session.loc[session] == selected_key
-            and start_date <= first_dates.loc[session] <= end_date
-        }
-        eligible_first_response = first_response.loc[
-            first_response["Messaging Session Name"].isin(eligible_sessions),
-            ["Messaging Session Name", "Messaging Session Metric Value"],
-        ]
-        eligible_first_response = eligible_first_response[
-            eligible_first_response["Messaging Session Metric Value"] > 0
-        ]
-        response_by_session = eligible_first_response.set_index("Messaging Session Name")[
-            "Messaging Session Metric Value"
-        ]
-
-    required_verified = {"Messaging Session Name", "Agent Work ID", "First Response Seconds"}
-    if (verified_responses is not None and required_verified.issubset(verified_responses.columns)
-            and "Agent Work ID" in unique_first.columns):
-        verified = verified_responses.copy()
-        verified = verified.loc[~verified["Messaging Session Name"].duplicated(keep=False)]
-        verified["First Response Seconds"] = _finite_numeric(verified["First Response Seconds"])
-        verified = verified[verified["First Response Seconds"].notna() & (verified["First Response Seconds"] >= 0)]
-        first_work = unique_first.set_index("Messaging Session Name")["Agent Work ID"].astype(str).str[:15]
-        verified = verified[verified["Messaging Session Name"].isin(included_sessions)]
-        verified = verified[verified["Messaging Session Name"].map(owner_by_session).eq(selected_key)]
-        verified = verified[verified["Messaging Session Name"].map(first_dates).between(start_date, end_date)]
-        verified = verified[verified["Messaging Session Name"].map(first_work).eq(verified["Agent Work ID"].astype(str).str[:15])]
-        if not verified.empty:
-            overrides = verified.set_index("Messaging Session Name")["First Response Seconds"]
-            response_by_session = pd.concat([response_by_session.drop(index=overrides.index, errors="ignore"), overrides])
-
-    no_reply_sessions = set()
-    assignment_records = pd.DataFrame(columns=["Messaging Session Name", "Accept Date", "Response Seconds"])
-    required_assignment = {"Messaging Session Name", "Agent Work ID", "Response Status", "First Response Seconds"}
-    if (assignment_responses is not None and required_assignment.issubset(assignment_responses.columns)
-            and "Agent Work ID" in selected_in_period.columns):
-        details = assignment_responses.copy()
-        details["_Work ID"] = details["Agent Work ID"].astype(str).str[:15]
-        details = details.loc[~details["_Work ID"].duplicated(keep=False)]
-        own = selected_in_period.copy()
-        own["_Work ID"] = own["Agent Work ID"].astype(str).str[:15]
-        matched = own.merge(details, on=["_Work ID", "Messaging Session Name"], how="inner")
-        no_reply_sessions = set(matched.loc[matched["Response Status"].eq("no_recorded_reply"), "Messaging Session Name"])
-        matched["First Response Seconds"] = _finite_numeric(matched["First Response Seconds"])
-        answered = matched[matched["Response Status"].eq("responded") & matched["First Response Seconds"].ge(0)]
-        response_by_session = response_by_session.drop(index=matched["Messaging Session Name"].unique(), errors="ignore")
-        if not answered.empty:
-            assignment_records = answered[["Messaging Session Name", "Accept Date", "First Response Seconds"]].rename(columns={"First Response Seconds": "Response Seconds"})
-
-    fallback_dates = per_session.set_index("Messaging Session Name")["Agent_Accept"]
-    fallback_records = pd.DataFrame({"Messaging Session Name": response_by_session.index,
-                                     "Response Seconds": response_by_session.values,
-                                     "Accept Date": response_by_session.index.map(fallback_dates)})
-    response_records = pd.concat([fallback_records, assignment_records], ignore_index=True)
+    classified = classify_assignment_responses(human, metrics_long, assignment_responses, verified_responses)
+    classified = classified.loc[
+        classified["User: Full Name"].str.casefold().eq(selected_key)
+        & classified["Accept Date"].dt.date.between(start_date, end_date)]
+    no_reply_sessions = set(classified.loc[classified["Response Status"].eq("no_recorded_reply"), "Messaging Session Name"])
+    response_records = classified.loc[classified["Response Status"].eq("responded"),
+                                      ["Messaging Session Name", "Accept Date", "Response Seconds"]]
     response_by_session = response_records.groupby("Messaging Session Name")["Response Seconds"].max()
 
     handle_values = per_session["Agent_Handle_Secs"].dropna()
@@ -433,6 +363,10 @@ def calculate_agent_messaging_snapshot(
             float(response_values.median()) if measurable else None
         ),
         measurable_responses=measurable,
+        no_recorded_replies=int(classified['Response Status'].eq('no_recorded_reply').sum()),
+        unassessed_assignments=int(classified['Response Status'].eq('unassessed').sum()),
+        verified_assignments=int(classified['Response Source'].isin(['verified_assignment', 'verified_session']).sum()),
+        native_assignments=int(classified['Response Source'].eq('native').sum()),
         daily=daily,
         review_sessions=review_sessions,
     )

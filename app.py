@@ -965,6 +965,13 @@ else:
         """, unsafe_allow_html=True)
 
     st.markdown("#### Enhanced Messaging Performance")
+    if messaging_snapshot.accepted_assignments:
+        st.caption(f"Assignment coverage: {messaging_snapshot.verified_assignments} conversation-verified, "
+                   f"{messaging_snapshot.native_assignments} native single-assignment timings, "
+                   f"{messaging_snapshot.no_recorded_replies} with no recorded reply, "
+                   f"{messaging_snapshot.unassessed_assignments} unassessed.")
+        if messaging_snapshot.unassessed_assignments:
+            st.warning("Some accepted assignments could not be assessed. Missing rows are not counted as no replies.")
     messaging_cards = build_agent_messaging_cards(messaging_snapshot)
     for card_start in range(0, len(messaging_cards), 4):
         card_columns = st.columns(4)
@@ -1044,9 +1051,13 @@ else:
     # =========================================================
     st.markdown('<hr class="section-divider">', unsafe_allow_html=True)
     review_count = len(messaging_snapshot.review_sessions)
-    if not Path("report_messaging_assignment_responses.csv").exists():
-        st.info("Assignment-level reply review is unavailable until the verified assignment export is uploaded.")
+    if not messaging_snapshot.accepted_assignments:
+        st.info("No accepted Messaging assignments in this selection.")
+    elif not messaging_snapshot.verified_assignments:
+        st.warning("Assignment-level reply review unavailable: no verified assignments match this selection.")
     else:
+        if messaging_snapshot.unassessed_assignments:
+            st.warning("The no-reply count covers verified assignments only; it is not a total for the selected period.")
         _no_reply = messaging_snapshot.review_sessions[
             messaging_snapshot.review_sessions["Review Reason"].str.contains(
                 "No agent reply recorded during an assignment", regex=False, na=False)
